@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Tetris VS NPC</title>
+    <style>
+        :root {
+            --bg-color: #0d0e15;
+            --panel-bg: rgba(30, 32, 50, 0.7);
+            --border-neon: #392b6b;
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            --accent-neon: #00f0ff;
+            --hold-neon: #ff007f;
+            --npc-neon: #a855f7;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(circle at 20% 20%, rgba(124, 58, 237, 0.15) 0%, transparent 60%),
+                radial-gradient(circle at 80% 80%, rgba(0, 240, 255, 0.1) 0%, transparent 60%);
+            color: var(--text-main);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            padding: 6px;
+        }
+
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            background: var(--panel-bg);
+            border: 1px solid var(--border-neon);
+            border-radius: 20px;
+            padding: 12px;
+            box-shadow: 0 0 40px rgba(0, 240, 255, 0.05), inset 0 0 20px rgba(255, 255, 255, 0.01);
+            backdrop-filter: blur(15px);
+            width: 100%;
+            max-width: 680px; 
+            max-height: 98vh;
+            margin: auto;
+        }
+
+        .battle-arena {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            width: 100%;
+            align-items: center;
+        }
+
+        /* 左右対称アーケード風ボードヘッダー */
+        .board-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(15, 16, 28, 0.85);
+            border: 1px solid var(--border-neon);
+            border-radius: 10px;
+            padding: 6px 8px;
+            margin-bottom: 6px;
+            width: 100%;
+            height: 104px; /* NEXT5連が美しく収まる高さ */
+            flex-shrink: 0;
+        }
+
+        .board-header.player-header {
+            border-color: rgba(0, 240, 255, 0.4);
+        }
+
+        .board-header.npc-header {
+            border-color: rgba(168, 85, 247, 0.4);
+        }
+
+        .stats-col {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            height: 100%;
+        }
+
+        .board-title {
+            font-size: 0.8rem;
+            font-weight: 900;
+            letter-spacing: 0.05em;
+            margin-bottom: 4px;
+        }
+
+        .board-title.p-title {
+            color: var(--accent-neon);
+            text-shadow: 0 0 6px rgba(0, 240, 255, 0.4);
+        }
+
+        .board-title.n-title {
+            color: var(--npc-neon);
+            text-shadow: 0 0 6px rgba(168, 85, 247, 0.4);
+        }
+
+        .stat-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .panel-title {
+            font-size: 0.55rem;
+            color: var(--text-muted);
+            font-weight: 700;
+        }
+
+        .panel-value {
+            font-size: 0.95rem;
+            font-weight: bold;
+            font-family: monospace;
+            color: var(--text-main);
+        }
+
+        /* プレビューエリア構造（HOLDと5連NEXTをコンパクトに横並び） */
+        .preview-row {
+            display: flex;
+            gap: 8px;
+            align-items: flex-start;
+            height: 100%;
+        }
+
+        .preview-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100%;
+            justify-content: flex-start;
+        }
+
+        .preview-label {
+            font-size: 0.5rem;
+            font-weight: 800;
+            color: var(--text-muted);
+            margin-bottom: 2px;
+        }
+
+        .preview-box.hold-box .preview-label {
+            color: #ff55aa;
+        }
+
+        .board-wrapper {
+            position: relative;
+            background: rgba(5, 5, 10, 0.95);
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid #231d45;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.6);
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .board-wrapper.player-wrapper {
+            border-color: #1a3a5f;
+        }
+
+        .board-wrapper.npc-wrapper {
+            border-color: #3b1f5f;
+        }
+
+        canvas.grid-canvas {
+            display: block;
+            background: transparent;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(10, 11, 20, 0.96);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            text-align: center;
+            padding: 16px;
+        }
+
+        .overlay.hidden {
+            display: none;
+        }
+
+        .overlay h2 {
+            font-size: 1.8rem;
+            margin-bottom: 4px;
+            color: #ff3b30;
+            text-shadow: 0 0 15px rgba(255, 59, 48, 0.6);
+            letter-spacing: 0.05em;
+        }
+
+        .overlay h2.start-title {
+            color: var(--accent-neon);
+            text-shadow: 0 0 15px rgba(0, 240, 255, 0.6);
+        }
+
+        .overlay p {
+            color: var(--text-muted);
+            margin-bottom: 15px;
+            font-size: 0.75rem;
+            line-height: 1.4;
+        }
+
+        .difficulty-container {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            width: 100%;
+            max-width: 260px;
+            margin-bottom: 12px;
+        }
+
+        .diff-selector {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            width: 100%;
+        }
+
+        .diff-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-neon);
+            color: var(--text-muted);
+            padding: 8px 4px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .diff-btn.active[data-diff="easy"] {
+            background: rgba(34, 197, 94, 0.2);
+            border-color: #22c55e;
+            color: #22c55e;
+            box-shadow: 0 0 10px rgba(34, 197, 94, 0.4);
+        }
+
+        .diff-btn.active[data-diff="normal"] {
+            background: rgba(234, 179, 8, 0.2);
+            border-color: #eab308;
+            color: #eab308;
+            box-shadow: 0 0 10px rgba(234, 179, 8, 0.4);
+        }
+
+        .diff-btn.active[data-diff="hard"] {
+            background: rgba(239, 68, 68, 0.2);
+            border-color: #ef4444;
+            color: #ef4444;
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.4);
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+            border: none;
+            color: white;
+            padding: 10px 24px;
+            font-size: 0.9rem;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 15px rgba(124, 58, 237, 0.4);
+            width: 100%;
+            max-width: 260px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(124, 58, 237, 0.6);
+            filter: brightness(1.1);
+        }
+
+        /* 3列スマート配置のモバイルコントロール */
+        .mobile-controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            width: 100%;
+            flex-shrink: 0;
+            margin-top: 4px;
+        }
+
+        .ctrl-btn {
+            background: rgba(22, 24, 38, 0.9);
+            border: 1px solid var(--border-neon);
+            color: var(--text-main);
+            padding: 8px 4px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            touch-action: manipulation;
+            transition: all 0.1s ease;
+        }
+
+        .ctrl-btn:active {
+            background: var(--accent-neon);
+            color: #000;
+            box-shadow: 0 0 12px var(--accent-neon);
+            border-color: var(--accent-neon);
+        }
+
+        .ctrl-btn.ctrl-hold {
+            border-color: var(--hold-neon);
+            color: #ff55aa;
+        }
+
+        .ctrl-btn.ctrl-hold:active {
+            background: var(--hold-neon);
+            color: #000;
+            box-shadow: 0 0 12px var(--hold-neon);
+            border-color: var(--hold-neon);
+        }
+
+        .ctrl-span-3 {
+            grid-column: span 3;
+        }
+
+        .keyboard-guide {
+            margin-top: 4px;
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            text-align: center;
+            max-width: 500px;
+            line-height: 1.4;
+            flex-shrink: 0;
+        }
+
+        .keyboard-guide span {
+            background: rgba(255, 255, 255, 0.08);
+            padding: 1px 4px;
+            border-radius: 4px;
+            color: var(--text-main);
+            font-family: monospace;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            margin: 0 1px;
+        }
+
+        @media (max-height: 600px) {
+            .game-container {
+                gap: 4px;
+                padding: 8px;
+            }
+            .ctrl-btn {
+                padding: 6px 2px;
+                font-size: 0.75rem;
+            }
+            .board-header {
+                padding: 2px 6px;
+                margin-bottom: 4px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <div class="battle-arena">
+            <!-- PLAYER -->
+            <div class="arena-column">
+                <div class="board-header player-header">
+                    <div class="stats-col">
+                        <div class="board-title p-title">PLAYER</div>
+                        <div class="stat-row">
+                            <span class="panel-title">SCORE</span>
+                            <span class="panel-value" id="playerScore">00000</span>
+                        </div>
+                        <div class="stat-row">
+                            <span class="panel-title">LV</span>
+                            <span class="panel-value" id="playerLevel">1</span>
+                        </div>
+                    </div>
+                    <div class="preview-row">
+                        <div class="preview-box hold-box">
+                            <div class="preview-label">HOLD</div>
+                            <canvas id="playerHoldBoard" class="sub-canvas" width="22" height="18"></canvas>
+                        </div>
+                        <div class="preview-box">
+                            <div class="preview-label">NEXT</div>
+                            <!-- 5個並べるため縦幅を82pxに拡張 -->
+                            <canvas id="playerNextBoard" class="sub-canvas" width="24" height="82"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="board-wrapper player-wrapper" id="playerBoardWrapper">
+                    <canvas id="playerBoard" class="grid-canvas"></canvas>
+                    
+                    <div id="startOverlay" class="overlay">
+                        <h2 class="start-title">NEON TETRIS</h2>
+                        <p>SRS回転入れ＆パーフェクトクリア搭載<br>難易度を選択して開始してください。</p>
+                        
+                        <div class="difficulty-container">
+                            <div class="panel-title" style="font-size:0.65rem; margin-bottom: 4px;">DIFFICULTY</div>
+                            <div class="diff-selector">
+                                <button class="diff-btn" data-diff="easy">EASY</button>
+                                <button class="diff-btn active" data-diff="normal">NORMAL</button>
+                                <button class="diff-btn" data-diff="hard">HARD</button>
+                            </div>
+                        </div>
+
+                        <button class="btn" id="startBtn">BATTLE START</button>
+                    </div>
+
+                    <div id="gameOverOverlay" class="overlay hidden">
+                        <h2 id="battleResultTitle">YOU WIN!</h2>
+                        <p id="battleResultDesc">素晴らしいテクニックでした！</p>
+                        <div style="font-size: 0.9rem; margin-bottom: 12px; font-weight: bold; color: var(--accent-neon)">
+                            Score: <span id="finalScore">0</span>
+                        </div>
+                        <button class="btn" id="restartBtn">RETRY BATTLE</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- NPC -->
+            <div class="arena-column">
+                <div class="board-header npc-header">
+                    <div class="stats-col">
+                        <div class="board-title n-title">NPC</div>
+                        <div class="stat-row">
+                            <span class="panel-title">SCORE</span>
+                            <span class="panel-value" id="npcScore">00000</span>
+                        </div>
+                        <div class="stat-row">
+                            <span class="panel-title">LV</span>
+                            <span class="panel-value" id="npcLevel">1</span>
+                        </div>
+                    </div>
+                    <div class="preview-row">
+                        <div class="preview-box hold-box">
+                            <div class="preview-label">HOLD</div>
+                            <canvas id="npcHoldBoard" class="sub-canvas" width="22" height="18"></canvas>
+                        </div>
+                        <div class="preview-box">
+                            <div class="preview-label">NEXT</div>
+                            <canvas id="npcNextBoard" class="sub-canvas" width="24" height="82"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="board-wrapper npc-wrapper" id="npcBoardWrapper">
+                    <canvas id="npcBoard" class="grid-canvas"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="mobile-controls">
+            <button class="ctrl-btn ctrl-hold" id="ctrlHold">HOLD</button>
+            <button class="ctrl-btn" id="ctrlRotateL">↺ L-ROT</button>
+            <button class="ctrl-btn" id="ctrlRotateR">↻ R-ROT</button>
+            <button class="ctrl-btn" id="ctrlLeft">← (V)</button>
+            <button class="ctrl-btn" id="ctrlSoft">SOFT (B)</button>
+            <button class="ctrl-btn" id="ctrlRight">→ (N)</button>
+            <button class="ctrl-btn ctrl-span-3" id="ctrlHard">HARD DROP</button>
+        </div>
+    </div>
+
+    <div class="keyboard-guide">
+        <span>V</span>/<span>N</span> 移動 · <span>Z</span>/<span>F</span> 左回転 · <span>G</span>/<span>X</span>/<span>↑</span> 右回転 · <span>B</span> 下 · <span>Space</span> 落とす · <span>Shift</span>/<span>C</span> ホールド
+    </div>
+
+    <script>
+        const COLS = 10;
+        const ROWS = 20;
+        let BLOCK_SIZE = 14;
+
+        const pCanvas = document.getElementById('playerBoard');
+        const pCtx = pCanvas.getContext('2d');
+        const nCanvas = document.getElementById('npcBoard');
+        const nCtx = nCanvas.getContext('2d');
+
+        const pHoldCanvas = document.getElementById('playerHoldBoard');
+        const pHoldCtx = pHoldCanvas.getContext('2d');
+        const pNextCanvas = document.getElementById('playerNextBoard');
+        const pNextCtx = pNextCanvas.getContext('2d');
+
+        const nHoldCanvas = document.getElementById('npcHoldBoard');
+        const nHoldCtx = nHoldCanvas.getContext('2d');
+        const nNextCanvas = document.getElementById('npcNextBoard');
+        const nNextCtx = nNextCanvas.getContext('2d');
+
+        const SHAPES = {
+            'I': [[0,0,0,0], [1,1,1,1], [0,0,0,0], [0,0,0,0]],
+            'O': [[1,1], [1,1]],
+            'T': [[0,1,0], [1,1,1], [0,0,0]],
+            'S': [[0,1,1], [1,1,0], [0,0,0]],
+            'Z': [[1,1,0], [0,1,1], [0,0,0]],
+            'J': [[1,0,0], [1,1,1], [0,0,0]],
+            'L': [[0,0,1], [1,1,1], [0,0,0]]
+        };
+
+        const COLORS = {
+            'I': { base: '#00f0ff' }, 'O': { base: '#ffeb3b' }, 'T': { base: '#a855f7' },
+            'S': { base: '#22c55e' }, 'Z': { base: '#ef4444' }, 'J': { base: '#3b82f6' }, 'L': { base: '#f97316' }
+        };
+
+        // --- SRS (スーパーローテーションシステム) 壁蹴りデータオファセット (完全版オリジナル座標系) ---
+        // 0:0度(初期), 1:右に90度, 2:180度, 3:左に90度
+        const SRS_OFFSETS_NORMAL = {
+            '0->1': [{x:0, y:0}, {x:-1, y:0}, {x:-1, y:1}, {x:0, y:-2}, {x:-1, y:-2}],
+            '1->0': [{x:0, y:0}, {x:1, y:0}, {x:1, y:-1}, {x:0, y:2}, {x:1, y:2}],
+            '1->2': [{x:0, y:0}, {x:1, y:0}, {x:1, y:-1}, {x:0, y:2}, {x:1, y:2}],
+            '2->1': [{x:0, y:0}, {x:-1, y:0}, {x:-1, y:1}, {x:0, y:-2}, {x:-1, y:-2}],
+            '2->3': [{x:0, y:0}, {x:1, y:0}, {x:1, y:1}, {x:0, y:-2}, {x:1, y:-2}],
+            '3->2': [{x:0, y:0}, {x:-1, y:0}, {x:-1, y:-1}, {x:0, y:2}, {x:-1, y:2}],
+            '3->0': [{x:0, y:0}, {x:-1, y:0}, {x:-1, y:-1}, {x:0, y:2}, {x:-1, y:2}],
+            '0->3': [{x:0, y:0}, {x:1, y:0}, {x:1, y:1}, {x:0, y:-2}, {x:1, y:-2}]
+        };
+
+        const SRS_OFFSETS_I = {
+            '0->1': [{x:0, y:0}, {x:-2, y:0}, {x:1, y:0}, {x:-2, y:-1}, {x:1, y:2}],
+            '1->0': [{x:0, y:0}, {x:2, y:0}, {x:-1, y:0}, {x:2, y:1}, {x:-1, y:-2}],
+            '1->2': [{x:0, y:0}, {x:-1, y:0}, {x:2, y:0}, {x:-1, y:2}, {x:2, y:-1}],
+            '2->1': [{x:0, y:0}, {x:1, y:0}, {x:-2, y:0}, {x:1, y:-2}, {x:-2, y:1}],
+            '2->3': [{x:0, y:0}, {x:2, y:0}, {x:-1, y:0}, {x:2, y:1}, {x:-1, y:-2}],
+            '3->2': [{x:0, y:0}, {x:-2, y:0}, {x:1, y:0}, {x:-2, y:-1}, {x:1, y:2}],
+            '3->0': [{x:0, y:0}, {x:1, y:0}, {x:-2, y:0}, {x:1, y:-2}, {x:-2, y:1}],
+            '0->3': [{x:0, y:0}, {x:-1, y:0}, {x:2, y:0}, {x:-1, y:2}, {x:2, y:-1}]
+        };
+
+        let selectedDifficulty = 'normal';
+        const NPC_CONFIGS = {
+            easy: { thinkInterval: 1200, errorRate: 0.35, fallInterval: 1000 },
+            normal: { thinkInterval: 500, errorRate: 0.15, fallInterval: 800 },
+            hard: { thinkInterval: 140, errorRate: 0.0, fallInterval: 500 }
+        };
+
+        const pState = {
+            board: Array.from({ length: ROWS }, () => Array(COLS).fill(0)),
+            score: 0, linesCleared: 0, level: 1, currentPiece: null, nextPieces: [], holdPiece: null,
+            hasHeld: false, bag: [], dropCounter: 0, dropInterval: 1000, flashingLines: [], flashTimer: 0,
+            isB2B: false, renCount: -1, actionText: "", actionTimer: 0, lastAction: "", gameOver: false,
+            wasLastRotationKick: false
+        };
+
+        const nState = {
+            board: Array.from({ length: ROWS }, () => Array(COLS).fill(0)),
+            score: 0, linesCleared: 0, level: 1, currentPiece: null, nextPieces: [], holdPiece: null,
+            hasHeld: false, bag: [], dropCounter: 0, dropInterval: 1000, flashingLines: [], flashTimer: 0,
+            isB2B: false, renCount: -1, actionText: "", actionTimer: 0, lastAction: "", gameOver: false,
+            wasLastRotationKick: false,
+            aiTargetX: 0, aiTargetRotations: 0, aiRotatedCount: 0, aiThinkTimer: 0, aiInitialized: false
+        };
+
+        let isPlaying = false;
+        let lastTime = 0;
+
+        function resizeCanvas() {
+            const container = document.querySelector('.game-container');
+            const availableWidth = container.clientWidth - 40; 
+            
+            // 縦5連NEXT用のヘッダー高さを考慮してマージンを設定
+            const estimatedNonBoardHeight = 250;
+            const availableHeight = window.innerHeight - estimatedNonBoardHeight;
+            const halfWidth = Math.floor(availableWidth / 2);
+
+            BLOCK_SIZE = Math.max(8, Math.min(Math.floor(halfWidth / COLS), Math.floor(availableHeight / ROWS), 24));
+
+            [pCanvas, nCanvas].forEach(c => {
+                c.width = COLS * BLOCK_SIZE;
+                c.height = ROWS * BLOCK_SIZE;
+            });
+            document.getElementById('playerBoardWrapper').style.width = (pCanvas.width + 4) + 'px';
+            document.getElementById('npcBoardWrapper').style.width = (nCanvas.width + 4) + 'px';
+        }
+
+        window.addEventListener('resize', () => { resizeCanvas(); draw(); });
+
+        const diffBtns = document.querySelectorAll('.diff-btn');
+        diffBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                diffBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                selectedDifficulty = btn.dataset.diff;
+            });
+        });
+
+        class Piece {
+            constructor(type) {
+                this.type = type;
+                this.matrix = JSON.parse(JSON.stringify(SHAPES[type]));
+                this.color = COLORS[type];
+                this.rotationState = 0; // 0, 1, 2, 3
+                this.resetPosition();
+            }
+
+            resetPosition() {
+                this.x = Math.floor((COLS - this.matrix[0].length) / 2);
+                this.y = this.type === 'I' ? -1 : 0;
+                this.rotationState = 0;
+            }
+
+            rotateMatrixCW(matrix) {
+                const n = matrix.length;
+                let rotated = Array.from({ length: n }, () => Array(n).fill(0));
+                for (let r = 0; r < n; r++) {
+                    for (let c = 0; c < n; c++) {
+                        rotated[c][n - 1 - r] = matrix[r][c];
+                    }
+                }
+                return rotated;
+            }
+
+            rotateMatrixCCW(matrix) {
+                const n = matrix.length;
+                let rotated = Array.from({ length: n }, () => Array(n).fill(0));
+                for (let r = 0; r < n; r++) {
+                    for (let c = 0; c < n; c++) {
+                        rotated[n - 1 - c][r] = matrix[r][c];
+                    }
+                }
+                return rotated;
+            }
+
+            // SRS回転入れシステム (dir = 1 時計回り, dir = -1 反時計回り)
+            rotate(board, dir = 1) {
+                if (this.type === 'O') return { success: true, kicked: false };
+
+                let nextRotation;
+                let rotatedMatrix;
+                if (dir === 1) {
+                    nextRotation = (this.rotationState + 1) % 4;
+                    rotatedMatrix = this.rotateMatrixCW(this.matrix);
+                } else {
+                    nextRotation = (this.rotationState + 3) % 4;
+                    rotatedMatrix = this.rotateMatrixCCW(this.matrix);
+                }
+                
+                const lookupKey = `${this.rotationState}->${nextRotation}`;
+                const offsetTable = (this.type === 'I') ? SRS_OFFSETS_I : SRS_OFFSETS_NORMAL;
+                const kicks = offsetTable[lookupKey] || [{x: 0, y: 0}];
+
+                // 5パターンのキックオフセット移動量を順番に検証
+                for (let i = 0; i < kicks.length; i++) {
+                    const kick = kicks[i];
+                    // キャンバスY軸反転補正を掛けて、本来の壁蹴り・床蹴りを正しく計算
+                    const testOffsetX = kick.x;
+                    const testOffsetY = -kick.y; 
+
+                    if (!checkCollision(this, board, rotatedMatrix, {x: testOffsetX, y: testOffsetY})) {
+                        const kicked = (testOffsetX !== 0 || testOffsetY !== 0);
+                        this.x += testOffsetX;
+                        this.y += testOffsetY;
+                        this.matrix = rotatedMatrix;
+                        this.rotationState = nextRotation;
+                        return { success: true, kicked: kicked };
+                    }
+                }
+                return { success: false, kicked: false };
+            }
+        }
+
+        function generateNewBag() {
+            const types = Object.keys(SHAPES);
+            for (let i = types.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [types[i], types[j]] = [types[j], types[i]];
+            }
+            return types;
+        }
+
+        function getNextPieceFromBag(state) {
+            if (state.bag.length === 0) state.bag = generateNewBag();
+            return new Piece(state.bag.pop());
+        }
+
+        function checkCollision(piece, board, matrix = piece.matrix, offset = {x: 0, y: 0}) {
+            for (let r = 0; r < matrix.length; r++) {
+                for (let c = 0; c < matrix[r].length; c++) {
+                    if (matrix[r][c]) {
+                        const nextX = piece.x + c + offset.x;
+                        const nextY = piece.y + r + offset.y;
+                        if (nextX < 0 || nextX >= COLS || nextY >= ROWS) return true;
+                        if (nextY >= 0 && board[nextY][nextX]) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function merge(piece, board) {
+            for (let r = 0; r < piece.matrix.length; r++) {
+                for (let c = 0; c < piece.matrix[r].length; c++) {
+                    if (piece.matrix[r][c]) {
+                        if (piece.y + r < 0) return false;
+                        board[piece.y + r][piece.x + c] = piece.type;
+                    }
+                }
+            }
+            return true;
+        }
+
+        function sendGarbageLines(targetState, linesCount) {
+            if (linesCount <= 0) return;
+            for (let i = 0; i < linesCount; i++) {
+                if (targetState.board[0].some(val => val !== 0)) {
+                    targetState.gameOver = true;
+                    checkBattleEnd();
+                    return;
+                }
+                targetState.board.shift();
+                const holeX = Math.floor(Math.random() * COLS);
+                const garbageRow = Array(COLS).fill('GARBAGE');
+                garbageRow[holeX] = 0;
+                targetState.board.push(garbageRow);
+            }
+        }
+
+        function checkLines(state, isTSpin, isPlayer) {
+            let linesToClear = [];
+            for (let r = ROWS - 1; r >= 0; r--) {
+                if (state.board[r].every(val => val !== 0)) linesToClear.push(r);
+            }
+
+            const linesCount = linesToClear.length;
+            let earnedScore = 0;
+            let displayMsg = "";
+            let attackLines = 0;
+
+            if (linesCount > 0 || isTSpin) {
+                if (linesCount > 0) state.renCount++;
+
+                if (isTSpin) {
+                    if (linesCount === 0) {
+                        earnedScore = 400 * state.level;
+                        displayMsg = "T-SPIN";
+                    } else if (linesCount === 1) {
+                        attackLines = state.isB2B ? 3 : 2;
+                        earnedScore = (state.isB2B ? 1200 : 800) * state.level;
+                        displayMsg = state.isB2B ? "B2B T-SPIN SINGLE" : "T-SPIN SINGLE";
+                        state.isB2B = true;
+                    } else if (linesCount === 2) {
+                        attackLines = state.isB2B ? 6 : 4;
+                        earnedScore = (state.isB2B ? 1800 : 1200) * state.level;
+                        displayMsg = state.isB2B ? "B2B T-SPIN DOUBLE" : "T-SPIN DOUBLE";
+                        state.isB2B = true;
+                    } else if (linesCount === 3) {
+                        attackLines = state.isB2B ? 9 : 6;
+                        earnedScore = (state.isB2B ? 2400 : 1600) * state.level;
+                        displayMsg = state.isB2B ? "B2B T-SPIN TRIPLE" : "T-SPIN TRIPLE";
+                        state.isB2B = true;
+                    }
+                } else {
+                    if (linesCount === 4) {
+                        attackLines = state.isB2B ? 6 : 4;
+                        earnedScore = (state.isB2B ? 1200 : 800) * state.level;
+                        displayMsg = state.isB2B ? "B2B TETRIS" : "TETRIS";
+                        state.isB2B = true;
+                    } else {
+                        state.isB2B = false;
+                        if (linesCount === 1) earnedScore = 100 * state.level;
+                        else if (linesCount === 2) { attackLines = 1; earnedScore = 300 * state.level; displayMsg = "DOUBLE"; }
+                        else if (linesCount === 3) { attackLines = 2; earnedScore = 500 * state.level; displayMsg = "TRIPLE"; }
+                    }
+                }
+
+                if (state.renCount > 0) {
+                    earnedScore += 50 * state.renCount * state.level;
+                    displayMsg += `\n${state.renCount} REN!`;
+                    if (state.renCount <= 3) attackLines += 1;
+                    else if (state.renCount <= 7) attackLines += 2;
+                    else attackLines += 3;
+                }
+
+                state.score += earnedScore;
+                state.linesCleared += linesCount;
+
+                if (linesCount > 0) {
+                    state.flashingLines = linesToClear;
+                    state.flashTimer = 8;
+                    
+                    let tempBoard = JSON.parse(JSON.stringify(state.board));
+                    linesToClear.forEach(r => {
+                        tempBoard.splice(r, 1);
+                        tempBoard.unshift(Array(COLS).fill(0));
+                    });
+                    
+                    let isPerfectClear = true;
+                    for (let r = 0; r < ROWS; r++) {
+                        if (tempBoard[r].some(val => val !== 0)) {
+                            isPerfectClear = false;
+                            break;
+                        }
+                    }
+
+                    if (isPerfectClear) {
+                        state.score += 3000 * state.level;
+                        attackLines += 10; 
+                        displayMsg = "PERFECT CLEAR!!\n" + displayMsg;
+                    }
+                }
+
+                if (displayMsg !== "") {
+                    state.actionText = displayMsg;
+                    state.actionTimer = 65;
+                }
+
+                state.level = Math.floor(state.linesCleared / 10) + 1;
+                if (attackLines > 0) {
+                    sendGarbageLines(isPlayer ? nState : pState, attackLines);
+                }
+            } else {
+                state.renCount = -1;
+            }
+        }
+
+        function processLineRemoval(state) {
+            state.flashingLines.sort((a,b) => a - b).forEach(r => {
+                state.board.splice(r, 1);
+                state.board.unshift(Array(COLS).fill(0));
+            });
+            state.flashingLines = [];
+        }
+
+        function playerMove(dir) {
+            pState.currentPiece.x += dir;
+            if (checkCollision(pState.currentPiece, pState.board)) pState.currentPiece.x -= dir;
+            else {
+                pState.lastAction = 'move';
+                pState.wasLastRotationKick = false;
+            }
+        }
+
+        function playerRotate(dir = 1) {
+            const result = pState.currentPiece.rotate(pState.board, dir);
+            if (result.success) {
+                pState.lastAction = 'rotate';
+                pState.wasLastRotationKick = result.kicked;
+                
+                if (result.kicked) {
+                    pState.actionText = "KICK!";
+                    pState.actionTimer = 20;
+                }
+            }
+        }
+
+        function playerDrop() {
+            pState.currentPiece.y++;
+            if (checkCollision(pState.currentPiece, pState.board)) {
+                pState.currentPiece.y--;
+                lockPiece(pState, true);
+                return false;
+            }
+            pState.dropCounter = 0;
+            pState.lastAction = 'drop';
+            pState.wasLastRotationKick = false;
+            return true;
+        }
+
+        function playerHardDrop() {
+            let dropCount = 0;
+            while (!checkCollision(pState.currentPiece, pState.board, pState.currentPiece.matrix, {x: 0, y: 1})) {
+                pState.currentPiece.y++;
+                dropCount++;
+            }
+            pState.score += dropCount * 2;
+            pState.lastAction = 'harddrop';
+            lockPiece(pState, true);
+        }
+
+        function playerHold() {
+            if (pState.hasHeld) return;
+            if (pState.holdPiece === null) {
+                pState.holdPiece = new Piece(pState.currentPiece.type);
+                pState.currentPiece = pState.nextPieces.shift();
+                pState.nextPieces.push(getNextPieceFromBag(pState));
+            } else {
+                const temp = pState.holdPiece.type;
+                pState.holdPiece = new Piece(pState.currentPiece.type);
+                pState.currentPiece = new Piece(temp);
+            }
+            pState.currentPiece.resetPosition();
+            pState.hasHeld = true;
+            pState.dropCounter = 0;
+            pState.lastAction = 'hold';
+            pState.wasLastRotationKick = false;
+            if (checkCollision(pState.currentPiece, pState.board)) {
+                pState.gameOver = true;
+                checkBattleEnd();
+            }
+            drawNextAndHold();
+        }
+
+        function lockPiece(state, isPlayer) {
+            const isTSpin = checkTSpin(state);
+            if (!merge(state.currentPiece, state.board)) {
+                state.gameOver = true;
+                checkBattleEnd();
+                return;
+            }
+            checkLines(state, isTSpin, isPlayer);
+            state.currentPiece = state.nextPieces.shift();
+            state.nextPieces.push(getNextPieceFromBag(state));
+            state.hasHeld = false;
+            state.wasLastRotationKick = false;
+
+            if (isPlayer) drawNextAndHold();
+            else { state.aiInitialized = false; drawNpcNextAndHold(); }
+
+            if (checkCollision(state.currentPiece, state.board)) {
+                state.gameOver = true;
+                checkBattleEnd();
+            }
+        }
+
+        function checkTSpin(state) {
+            if (state.currentPiece.type !== 'T') return false;
+            if (state.lastAction !== 'rotate') return false;
+            
+            let corners = 0;
+            [{x:0, y:0}, {x:2, y:0}, {x:0, y:2}, {x:2, y:2}].forEach(o => {
+                const cx = state.currentPiece.x + o.x;
+                const cy = state.currentPiece.y + o.y;
+                if (cx < 0 || cx >= COLS || cy >= ROWS || cy < 0 || state.board[cy][cx]) corners++;
+            });
+            
+            return corners >= 3;
+        }
+
+        // --- NPC AI思考エンジン ---
+        function evaluateBoard(tempBoard) {
+            let holes = 0, bumpiness = 0, clearedLines = 0;
+            let heights = Array(COLS).fill(0);
+            for (let c = 0; c < COLS; c++) {
+                for (let r = 0; r < ROWS; r++) {
+                    if (tempBoard[r][c] !== 0) { heights[c] = ROWS - r; break; }
+                }
+            }
+            for (let c = 0; c < COLS; c++) {
+                let blockFound = false;
+                for (let r = 0; r < ROWS; r++) {
+                    if (tempBoard[r][c] !== 0) blockFound = true;
+                    else if (blockFound && tempBoard[r][c] === 0) holes++;
+                }
+            }
+            for (let c = 0; c < COLS - 1; c++) bumpiness += Math.abs(heights[c] - heights[c + 1]);
+            for (let r = 0; r < ROWS; r++) { if (tempBoard[r].every(v => v !== 0)) clearedLines++; }
+            return (clearedLines * 30.0) - (heights.reduce((a,b)=>a+b,0) * 2.0) - (Math.max(...heights) * 3.0) - (holes * 22.0) - (bumpiness * 1.5);
+        }
+
+        function getSimulatedBoard(piece, board, targetX, rotations) {
+            let tempPiece = new Piece(piece.type);
+            for (let i = 0; i < rotations; i++) tempPiece.matrix = tempPiece.rotateMatrixCW(tempPiece.matrix);
+            tempPiece.x = targetX;
+            tempPiece.y = tempPiece.type === 'I' ? -1 : 0;
+            if (checkCollision(tempPiece, board)) return null;
+            while (!checkCollision(tempPiece, board, tempPiece.matrix, {x:0, y:1})) tempPiece.y++;
+            let boardClone = JSON.parse(JSON.stringify(board));
+            for (let r = 0; r < tempPiece.matrix.length; r++) {
+                for (let c = 0; c < tempPiece.matrix[r].length; c++) {
+                    if (tempPiece.matrix[r][c]) {
+                        const fy = tempPiece.y + r, fx = tempPiece.x + c;
+                        if (fy >= 0 && fy < ROWS && fx >= 0 && fx < COLS) boardClone[fy][fx] = tempPiece.type;
+                    }
+                }
+            }
+            return boardClone;
+        }
+
+        function runAI(state) {
+            let bestScore = -Infinity, bestX = 0, bestRotations = 0, useHold = false;
+            const candidates = [{ piece: state.currentPiece, isHold: false }];
+            if (selectedDifficulty !== 'easy') {
+                candidates.push({ piece: state.holdPiece ? new Piece(state.holdPiece.type) : new Piece(state.nextPieces[0].type), isHold: true });
+            }
+            candidates.forEach(cand => {
+                for (let rot = 0; rot < 4; rot++) {
+                    let testPiece = new Piece(cand.piece.type);
+                    for (let r = 0; r < rot; r++) testPiece.matrix = testPiece.rotateMatrixCW(testPiece.matrix);
+                    for (let x = -3; x < COLS; x++) {
+                        testPiece.x = x; testPiece.y = testPiece.type === 'I' ? -1 : 0;
+                        if (!checkCollision(testPiece, state.board)) {
+                            const simBoard = getSimulatedBoard(cand.piece, state.board, x, rot);
+                            if (simBoard) {
+                                let score = evaluateBoard(simBoard);
+                                if (score > bestScore) { bestScore = score; bestX = x; bestRotations = rot; useHold = cand.isHold; }
+                            }
+                        }
+                    }
+                }
+            });
+            if (Math.random() < NPC_CONFIGS[selectedDifficulty].errorRate) {
+                bestX = Math.max(0, Math.min(COLS - 3, bestX + (Math.random() < 0.5 ? -1 : 1)));
+                bestRotations = (bestRotations + 1) % 4;
+            }
+            if (useHold) { npcHold(); runAI(state); return; }
+            state.aiTargetX = bestX; state.aiTargetRotations = bestRotations; state.aiRotatedCount = 0; state.aiInitialized = true;
+        }
+
+        function npcHold() {
+            if (nState.hasHeld) return;
+            if (nState.holdPiece === null) {
+                nState.holdPiece = new Piece(nState.currentPiece.type);
+                nState.currentPiece = nState.nextPieces.shift(); 
+                nState.nextPieces.push(getNextPieceFromBag(nState));
+            } else {
+                const temp = nState.holdPiece.type;
+                nState.holdPiece = new Piece(nState.currentPiece.type);
+                nState.currentPiece = new Piece(temp);
+            }
+            nState.currentPiece.resetPosition(); nState.hasHeld = true; nState.dropCounter = 0; nState.lastAction = 'hold';
+            drawNpcNextAndHold();
+        }
+
+        function updateNPC(deltaTime) {
+            if (nState.gameOver) return;
+            if (!nState.aiInitialized) runAI(nState);
+            nState.aiThinkTimer += deltaTime;
+            const config = NPC_CONFIGS[selectedDifficulty];
+            if (nState.aiThinkTimer >= config.thinkInterval) {
+                nState.aiThinkTimer = 0;
+                if (nState.aiRotatedCount < nState.aiTargetRotations) {
+                    if (nState.currentPiece.rotate(nState.board, 1).success) { nState.aiRotatedCount++; nState.lastAction = 'rotate'; }
+                } else if (nState.currentPiece.x < nState.aiTargetX) {
+                    nState.currentPiece.x++; if (checkCollision(nState.currentPiece, nState.board)) nState.currentPiece.x--;
+                    nState.lastAction = 'move';
+                } else if (nState.currentPiece.x > nState.aiTargetX) {
+                    nState.currentPiece.x--; if (checkCollision(nState.currentPiece, nState.board)) nState.currentPiece.x++;
+                    nState.lastAction = 'move';
+                } else {
+                    let dropCount = 0;
+                    while (!checkCollision(nState.currentPiece, nState.board, nState.currentPiece.matrix, {x: 0, y: 1})) { nState.currentPiece.y++; dropCount++; }
+                    nState.score += dropCount * 2; nState.lastAction = 'harddrop'; lockPiece(nState, false);
+                }
+            }
+            nState.dropCounter += deltaTime;
+            if (nState.dropCounter >= config.fallInterval) {
+                nState.dropCounter = 0; nState.currentPiece.y++;
+                if (checkCollision(nState.currentPiece, nState.board)) { nState.currentPiece.y--; lockPiece(nState, false); }
+            }
+        }
+
+        function checkBattleEnd() {
+            if (pState.gameOver || nState.gameOver) {
+                isPlaying = false;
+                const titleEl = document.getElementById('battleResultTitle');
+                const descEl = document.getElementById('battleResultDesc');
+                if (pState.gameOver && nState.gameOver) { titleEl.textContent = "DRAW GAME"; descEl.textContent = "超ハイレベルな引き分けです！"; }
+                else if (pState.gameOver) { titleEl.textContent = "DEFEAT"; titleEl.style.color = "#ff3b30"; descEl.textContent = `NPC(${selectedDifficulty.toUpperCase()})に敗北しました。`; }
+                else { titleEl.textContent = "VICTORY!"; titleEl.style.color = "var(--accent-neon)"; descEl.textContent = `NPC(${selectedDifficulty.toUpperCase()})に完全勝利！`; }
+                document.getElementById('finalScore').textContent = pState.score;
+                document.getElementById('gameOverOverlay').classList.remove('hidden');
+            }
+        }
+
+        function drawGrid(boardCtx, width, height) {
+            boardCtx.strokeStyle = 'rgba(57, 43, 107, 0.25)'; boardCtx.lineWidth = 1;
+            for (let x = 0; x <= COLS; x++) { boardCtx.beginPath(); boardCtx.moveTo(x * BLOCK_SIZE, 0); boardCtx.lineTo(x * BLOCK_SIZE, height); boardCtx.stroke(); }
+            for (let y = 0; y <= ROWS; y++) { boardCtx.beginPath(); boardCtx.moveTo(0, y * BLOCK_SIZE); boardCtx.lineTo(width, y * BLOCK_SIZE); boardCtx.stroke(); }
+        }
+
+        function drawBlock(boardCtx, x, y, type, alpha = 1, isGhost = false) {
+            const px = x * BLOCK_SIZE, py = y * BLOCK_SIZE;
+            boardCtx.save(); boardCtx.globalAlpha = alpha;
+            if (type === 'GARBAGE') {
+                boardCtx.fillStyle = '#4b5563'; boardCtx.shadowColor = '#4b5563'; boardCtx.shadowBlur = 4;
+                boardCtx.beginPath(); boardCtx.roundRect(px + 1, py + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2, Math.max(1.5, BLOCK_SIZE * 0.1)); boardCtx.fill();
+            } else {
+                const color = COLORS[type]; if (!color) return;
+                if (isGhost) {
+                    boardCtx.strokeStyle = color.base; boardCtx.lineWidth = 1.2; boardCtx.shadowColor = color.base; boardCtx.shadowBlur = 4;
+                    boardCtx.setLineDash([2, 2]); boardCtx.strokeRect(px + 1, py + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2);
+                } else {
+                    boardCtx.shadowColor = color.base; boardCtx.shadowBlur = 6; boardCtx.fillStyle = color.base;
+                    boardCtx.beginPath(); boardCtx.roundRect(px + 0.8, py + 0.8, BLOCK_SIZE - 1.6, BLOCK_SIZE - 1.6, Math.max(1.5, BLOCK_SIZE * 0.1)); boardCtx.fill();
+                    boardCtx.shadowBlur = 0; boardCtx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+                    boardCtx.beginPath(); boardCtx.roundRect(px + 2, py + 2, BLOCK_SIZE - 4, Math.max(1, BLOCK_SIZE * 0.08), 0.5); boardCtx.fill();
+                }
+            }
+            boardCtx.restore();
+        }
+
+        function getGhostY(state) {
+            let ghostY = state.currentPiece.y;
+            while (!checkCollision(state.currentPiece, state.board, state.currentPiece.matrix, {x: 0, y: ghostY - state.currentPiece.y + 1})) ghostY++;
+            return ghostY;
+        }
+
+        function renderBoard(boardCtx, boardCanvas, state) {
+            boardCtx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
+            drawGrid(boardCtx, boardCanvas.width, boardCanvas.height);
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (state.board[r][c]) {
+                        if (state.flashingLines.includes(r) && Math.floor(state.flashTimer / 2) % 2 === 0) {
+                            boardCtx.save(); boardCtx.fillStyle = '#ffffff'; boardCtx.shadowColor = '#ffffff'; boardCtx.shadowBlur = 15;
+                            boardCtx.fillRect(c * BLOCK_SIZE, r * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE); boardCtx.restore();
+                        } else drawBlock(boardCtx, c, r, state.board[r][c]);
+                    }
+                }
+            }
+            if (state.currentPiece && !state.gameOver) {
+                const ghostY = getGhostY(state);
+                if (ghostY > state.currentPiece.y) {
+                    for (let r = 0; r < state.currentPiece.matrix.length; r++) {
+                        for (let c = 0; c < state.currentPiece.matrix[r].length; c++) {
+                            if (state.currentPiece.matrix[r][c] && state.currentPiece.y + r >= 0) drawBlock(boardCtx, state.currentPiece.x + c, ghostY + r, state.currentPiece.type, 0.4, true);
+                        }
+                    }
+                }
+                for (let r = 0; r < state.currentPiece.matrix.length; r++) {
+                    for (let c = 0; c < state.currentPiece.matrix[r].length; c++) {
+                        if (state.currentPiece.matrix[r][c] && state.currentPiece.y + r >= 0) drawBlock(boardCtx, state.currentPiece.x + c, state.currentPiece.y + r, state.currentPiece.type);
+                    }
+                }
+            }
+            if (state.isB2B) {
+                boardCtx.save(); boardCtx.font = "bold 9px monospace"; boardCtx.fillStyle = "#ff007f"; boardCtx.shadowColor = "#ff007f"; boardCtx.shadowBlur = 8;
+                boardCtx.fillText("B2B ACTIVE", 6, 14); boardCtx.restore();
+            }
+            if (state.actionTimer > 0) {
+                boardCtx.save(); boardCtx.font = "bold 13px 'Segoe UI', sans-serif"; boardCtx.textAlign = "center"; boardCtx.textBaseline = "middle";
+                boardCtx.globalAlpha = Math.min(1, state.actionTimer / 10);
+                const textX = boardCanvas.width / 2, textY = boardCanvas.height / 2;
+                const lines = state.actionText.split("\n");
+                const lineHeight = 16;
+                const startY = textY - ((lines.length - 1) * lineHeight) / 2;
+                lines.forEach((line, idx) => {
+                    if (line.includes("PERFECT CLEAR")) {
+                        boardCtx.shadowColor = "#ffd700"; boardCtx.shadowBlur = 14; boardCtx.fillStyle = "#ffd700"; boardCtx.font = "bold 14px 'Segoe UI', sans-serif";
+                    } else if (line.includes("REN!")) {
+                        boardCtx.shadowColor = "#ffaa00"; boardCtx.shadowBlur = 10; boardCtx.fillStyle = "#ffaa00"; boardCtx.font = "bold 15px 'Segoe UI', sans-serif";
+                    } else if (line.includes("KICK!")) {
+                        boardCtx.shadowColor = "#00ff66"; boardCtx.shadowBlur = 12; boardCtx.fillStyle = "#00ff66"; boardCtx.font = "bold 16px monospace";
+                    } else {
+                        const isSpecial = line.includes("B2B") || line.includes("T-SPIN") || line.includes("TETRIS");
+                        boardCtx.shadowColor = isSpecial ? "#ff007f" : "#00f0ff"; boardCtx.shadowBlur = 8; boardCtx.fillStyle = "#ffffff"; boardCtx.font = "bold 11px 'Segoe UI', sans-serif";
+                    }
+                    boardCtx.fillText(line, textX, startY + (idx * lineHeight));
+                });
+                boardCtx.restore(); state.actionTimer--;
+            }
+        }
+
+        function draw() { renderBoard(pCtx, pCanvas, pState); renderBoard(nCtx, nCanvas, nState); }
+
+        // HOLD用の1個表示
+        function renderPreview(canvasCtx, canvasEl, piece) {
+            canvasCtx.clearRect(0, 0, canvasEl.width, canvasEl.height); if (!piece) return;
+            const matrix = piece.matrix, size = 4;
+            const startX = (canvasEl.width - matrix[0].length * size) / 2, startY = (canvasEl.height - matrix.length * size) / 2;
+            canvasCtx.save();
+            for (let r = 0; r < matrix.length; r++) {
+                for (let c = 0; c < matrix[r].length; c++) {
+                    if (matrix[r][c]) {
+                        canvasCtx.shadowColor = COLORS[piece.type].base; canvasCtx.shadowBlur = 3; canvasCtx.fillStyle = COLORS[piece.type].base;
+                        canvasCtx.beginPath(); canvasCtx.roundRect(startX + c * size + 0.3, startY + r * size + 0.3, size - 0.6, size - 0.6, 0.5); canvasCtx.fill();
+                    }
+                }
+            }
+            canvasCtx.restore();
+        }
+
+        // NEXT用の縦5個表示
+        function renderNextPreviews(canvasCtx, canvasEl, pieces) {
+            canvasCtx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+            if (!pieces || pieces.length === 0) return;
+
+            const size = 3; // 5個表示用に少し縮小
+            const spacing = 16; // 各プレビューの縦の間隔
+
+            canvasCtx.save();
+            pieces.forEach((piece, index) => {
+                if (!piece) return;
+                const matrix = piece.matrix;
+                const offsetWidth = matrix[0].length * size;
+                const offsetHeight = matrix.length * size;
+
+                const startX = (canvasEl.width - offsetWidth) / 2;
+                const startY = index * spacing + (spacing - offsetHeight) / 2;
+
+                for (let r = 0; r < matrix.length; r++) {
+                    for (let c = 0; c < matrix[r].length; c++) {
+                        if (matrix[r][c]) {
+                            const color = COLORS[piece.type];
+                            canvasCtx.shadowColor = color.base;
+                            canvasCtx.shadowBlur = 2;
+                            canvasCtx.fillStyle = color.base;
+
+                            canvasCtx.beginPath();
+                            canvasCtx.roundRect(startX + c * size + 0.2, startY + r * size + 0.2, size - 0.4, size - 0.4, 0.5);
+                            canvasCtx.fill();
+                        }
+                    }
+                }
+            });
+            canvasCtx.restore();
+        }
+
+        function drawNextAndHold() { 
+            renderNextPreviews(pNextCtx, pNextCanvas, pState.nextPieces); 
+            renderPreview(pHoldCtx, pHoldCanvas, pState.holdPiece); 
+        }
+        function drawNpcNextAndHold() { 
+            renderNextPreviews(nNextCtx, nNextCanvas, nState.nextPieces); 
+            renderPreview(nHoldCtx, nHoldCanvas, nState.holdPiece); 
+        }
+
+        function updateScoreUI() {
+            document.getElementById('playerScore').textContent = String(pState.score).padStart(5, '0');
+            document.getElementById('playerLevel').textContent = pState.level;
+            document.getElementById('npcScore').textContent = String(nState.score).padStart(5, '0');
+            document.getElementById('npcLevel').textContent = nState.level;
+        }
+
+        function update(time = 0) {
+            if (!isPlaying) return;
+            const deltaTime = time - lastTime; lastTime = time;
+            if (pState.flashingLines.length > 0) {
+                pState.flashTimer--; if (pState.flashTimer <= 0) processLineRemoval(pState);
+            } else {
+                pState.dropCounter += deltaTime;
+                if (pState.dropCounter >= pState.dropInterval) { pState.currentPiece.y++; if (checkCollision(pState.currentPiece, pState.board)) { pState.currentPiece.y--; lockPiece(pState, true); } pState.dropCounter = 0; }
+            }
+            if (nState.flashingLines.length > 0) {
+                nState.flashTimer--; if (nState.flashTimer <= 0) processLineRemoval(nState);
+            } else updateNPC(deltaTime);
+            draw(); updateScoreUI(); requestAnimationFrame(update);
+        }
+
+        function initGame() {
+            [pState, nState].forEach(st => {
+                st.board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+                st.score = 0; st.linesCleared = 0; st.level = 1; st.gameOver = false; st.bag = [];
+                st.isB2B = false; st.renCount = -1; st.actionText = ""; st.actionTimer = 0; st.lastAction = '';
+                
+                // 初回に5つの先NEXTキューを生成
+                st.currentPiece = getNextPieceFromBag(st);
+                st.nextPieces = [];
+                for (let i = 0; i < 5; i++) {
+                    st.nextPieces.push(getNextPieceFromBag(st));
+                }
+                
+                st.holdPiece = null; st.hasHeld = false;
+                st.wasLastRotationKick = false;
+            });
+            pState.dropInterval = 1000;
+            nState.aiTargetX = 0; nState.aiTargetRotations = 0; nState.aiRotatedCount = 0; nState.aiThinkTimer = 0; nState.aiInitialized = false;
+            updateScoreUI(); drawNextAndHold(); drawNpcNextAndHold(); resizeCanvas();
+        }
+
+        function startGame() {
+            document.getElementById('startOverlay').classList.add('hidden'); document.getElementById('gameOverOverlay').classList.add('hidden');
+            initGame(); isPlaying = true; lastTime = performance.now(); requestAnimationFrame(update);
+        }
+
+        window.addEventListener('keydown', event => {
+            if (!isPlaying || pState.gameOver) return;
+            const key = event.key.toLowerCase();
+            if (event.key === 'ArrowLeft' || key === 'v') playerMove(-1);
+            else if (event.key === 'ArrowRight' || key === 'n') playerMove(1);
+            else if (event.key === 'ArrowDown' || key === 'b') playerDrop();
+            else if (event.key === 'ArrowUp' || key === 'g' || key === 'x') playerRotate(1); // 右回転
+            else if (key === 'z' || key === 'f') playerRotate(-1); // 左回転 (反時計回り)
+            else if (event.key === ' ') { event.preventDefault(); playerHardDrop(); }
+            else if (event.key === 'Shift' || key === 'c') { event.preventDefault(); playerHold(); }
+            draw();
+        });
+
+        document.getElementById('ctrlLeft').addEventListener('pointerdown', (e) => { e.preventDefault(); if(isPlaying && !pState.gameOver) { playerMove(-1); draw(); } });
+        document.getElementById('ctrlRight').addEventListener('pointerdown', (e) => { e.preventDefault(); if(isPlaying && !pState.gameOver) { playerMove(1); draw(); } });
+        document.getElementById('ctrlRotateL').addEventListener('pointerdown', (e) => { e.preventDefault(); if(isPlaying && !pState.gameOver) { playerRotate(-1); draw(); } });
+        document.getElementById('ctrlRotateR').addEventListener('pointerdown', (e) => { e.preventDefault(); if(isPlaying && !pState.gameOver) { playerRotate(1); draw(); } });
+        document.getElementById('ctrlSoft').addEventListener('pointerdown', (e) => { e.preventDefault(); if(isPlaying && !pState.gameOver) { playerDrop(); draw(); } });
+        document.getElementById('ctrlHard').addEventListener('pointerdown', (e) => { e.preventDefault(); if(isPlaying && !pState.gameOver) { playerHardDrop(); draw(); } });
+        document.getElementById('ctrlHold').addEventListener('pointerdown', (e) => { e.preventDefault(); if(isPlaying && !pState.gameOver) { playerHold(); draw(); } });
+
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('restartBtn').addEventListener('click', startGame);
+
+        resizeCanvas(); draw();
+    </script>
+</body>
+</html>
